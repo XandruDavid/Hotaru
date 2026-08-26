@@ -1,0 +1,40 @@
+{
+  "//": "Merge this 'hooks' block into your existing ~/.claude/settings.json -- do not replace the file, it holds your model and other settings. Replace /Users/YOU with your home path; these commands are not shell-expanded. Note Claude wraps each definition in an extra object, unlike cursor-agent.",
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/Users/YOU/.hotaru/report.py claude", "timeout": 5 }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/Users/YOU/.hotaru/report.py claude", "timeout": 5 }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/Users/YOU/.hotaru/report.py claude", "timeout": 5 }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/Users/YOU/.hotaru/report.py claude", "timeout": 5 }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          { "type": "command", "command": "/Users/YOU/.hotaru/report.py claude", "timeout": 5 }
+        ]
+      }
+    ]
+  }
+}

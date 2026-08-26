@@ -1,0 +1,21 @@
+{
+  "//": "Goes in ~/.cursor/hooks.json. Replace /Users/YOU with your home path -- these commands are not shell-expanded, so ~ and $HOME will not work. install.sh writes the absolute path for you.",
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      { "command": "/Users/YOU/.hotaru/report.py cursor", "timeout": 5 }
+    ],
+    "beforeSubmitPrompt": [
+      { "command": "/Users/YOU/.hotaru/report.py cursor", "timeout": 5 }
+    ],
+    "preToolUse": [
+      { "command": "/Users/YOU/.hotaru/report.py cursor", "timeout": 5 }
+    ],
+    "stop": [
+      { "command": "/Users/YOU/.hotaru/report.py cursor", "timeout": 5 }
+    ],
+    "sessionEnd": [
+      { "command": "/Users/YOU/.hotaru/report.py cursor", "timeout": 5 }
+    ]
+  }
+}
