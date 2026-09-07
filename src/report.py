@@ -36,6 +36,12 @@ BUSY = {"beforeSubmitPrompt", "preToolUse", "UserPromptSubmit", "PreToolUse"}
 IDLE = {"stop", "sessionStart", "Stop", "SessionStart"}
 GONE = {"sessionEnd", "SessionEnd"}
 
+# Only a top-level session is started, prompted and stopped. A Task subagent
+# runs inside its parent's process and announces itself with nothing but tool
+# calls, which is the one thing that tells the two apart: the payloads are
+# otherwise identical, down to each having its own transcript.
+TOPLEVEL = BUSY - {"preToolUse", "PreToolUse"} | IDLE
+
 UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
 
@@ -199,6 +205,7 @@ def main() -> None:
 
     now = time.time()
     changed = previous.get("state") != state
+    transcript = str(payload.get("transcript_path") or "")
     record = {
         "tool": tool,
         "state": state,
@@ -206,6 +213,10 @@ def main() -> None:
         "cwd": session_cwd(payload) or previous.get("cwd", ""),
         "model": payload.get("model") or previous.get("model", ""),
         "pid": pid,
+        "transcript_path": transcript or previous.get("transcript_path", ""),
+        # Assume a subagent until proven otherwise, since a tool call is all we
+        # may ever see. One top-level event settles it permanently.
+        "subagent": previous.get("subagent", True) and event not in TOPLEVEL,
         "started": previous.get("started", now),
         "changed": now if changed else previous.get("changed", now),
         "updated": now,

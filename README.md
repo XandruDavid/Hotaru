@@ -64,12 +64,30 @@ Claude Code ──┘
 | The turn finishes | `stop` | `Stop` | green |
 | Session closes | `sessionEnd` | `SessionEnd` | removed |
 
-The plugin renders those files. Because hooks fire on state changes, `report.py` also pokes SwiftBar's URL scheme so the dot flips immediately rather than waiting for the next poll. The refresh interval in the plugin filename exists only to clean up after sessions that died without a chance to say goodbye.
+The plugin renders those files. Because hooks fire on state changes, `report.py` also pokes SwiftBar's URL scheme so the dot flips immediately rather than waiting for the next poll.
+
+### Why hooks aren't the whole story
+
+`stop` is not guaranteed to arrive, and a Task subagent never emits one at all, so a session can sit flagged red long after it went quiet. Hooks are fast but lossy, so the plugin treats their output as a cache and checks it against the session's own transcript on every run:
+
+```
+~/.cursor/projects/<project>/agent-transcripts/<id>/<id>.jsonl
+```
+
+cursor rewrites that file each turn and closes it with one sentinel record:
+
+```json
+{"type": "turn_ended", "status": "success"}
+```
+
+The last line therefore answers "is this session still working?" on its own, with no hook involved. The plugin reads the tail of the file — a fixed few KB no matter how long the transcript gets — and lets it overrule whatever the hook recorded. Hooks keep the job of making the dot flip *instantly*; the transcript decides whether the dot is *right*. This is also what makes the Refresh item in the dropdown meaningful, since every run re-derives state from scratch rather than redrawing a stale file.
+
+One process is one session, so any state file sharing a pid belongs to a subagent running inside its parent's turn. The plugin keeps a single row per process, which is why spawning subagents doesn't multiply the list.
 
 Two properties worth calling out, since this code runs inside your agent's critical path:
 
 - **It cannot block or alter an agent.** `report.py` swallows every exception and always exits `0` with empty stdout. A bug in it makes the dot wrong, not your session broken.
-- **It recovers from crashes.** Each state file records the agent's real process ID. If a session is `SIGKILL`ed or its terminal is closed, the plugin notices the process is gone and drops it, so you never get a dot stuck on red. A 30-minute stall timeout backs that up.
+- **It recovers from crashes.** Each state file records the agent's real process ID. If a session is `SIGKILL`ed or its terminal is closed, the plugin notices the process is gone and drops it, so you never get a dot stuck on red. The transcript check catches the subtler case of a live session whose `stop` went missing; the 30-minute stall timeout is only a backstop for sessions with no readable transcript.
 
 ## Requirements
 
@@ -125,7 +143,13 @@ open -g "swiftbar://refreshplugin?name=hotaru"
 
 ## Things worth knowing
 
-Four non-obvious behaviours, all of which cost real debugging time and are baked into the code now.
+Eight non-obvious behaviours, all of which cost real debugging time and are baked into the code now.
+
+**The plugin runs under a different Python than your shell.** SwiftBar is a GUI app, so `#!/usr/bin/env python3` resolves against launchd's PATH and lands on `/usr/bin/python3` — Python 3.9 on current macOS — not the 3.12 or 3.13 you probably have from Homebrew. Plugin code must stay 3.9-compatible, which rules out PEP 604 unions like `bool | None` in annotations. A syntax error there doesn't degrade the dot, it deletes it: the plugin exits non-zero and SwiftBar draws nothing at all. Test with `/usr/bin/python3 src/hotaru.5s.py`, not `python3`.
+
+**`stop` does not always fire.** It is the only event that marks a session free, so a session that misses one stays red until something else clears it. This is why the transcript, not the hook trail, is the authority on state.
+
+**A subagent is indistinguishable from a session by payload alone.** Its `session_id` and `conversation_id` are its own, it gets its own transcript file, and even `transcript_path` is populated — that last one is a trap, because it's *absent* for the first few tool calls, only until the transcript file exists. The two real signals are that a subagent emits nothing but `preToolUse`, and that it shares its parent's pid.
 
 **Hooks load at startup.** Neither CLI re-reads its hook config mid-session, so changes only take effect in new sessions.
 
@@ -134,6 +158,8 @@ Four non-obvious behaviours, all of which cost real debugging time and are baked
 **A hook's parent process is not the agent.** Hooks are spawned through a short-lived shell that exits immediately, so `getppid()` is useless for liveness. `report.py` walks up the process tree to find the long-lived agent process, stopping when it hits the terminal emulator. Without this, sessions get reaped seconds after they appear.
 
 **SwiftBar renders `sfimage` as a template image.** That forces it monochrome, so `sfcolor` is silently ignored and you get a white blob. Hotaru draws a `●` text character coloured with `color=` instead, which can't be overridden. `sfcolor` only applies to SF Symbols embedded in the title text via `:symbol:` syntax.
+
+**SwiftBar trims item titles by default.** The `--` prefix is the only nesting the plugin format offers, which pushes detail lines into a submenu you have to hover an arrow to reach. Leading spaces would flatten that out, except they're stripped before the item is drawn. Passing `trim=false` keeps them, so Hotaru indents each session's path and model directly under its title and the whole state of your machine is readable in one click.
 
 ## Troubleshooting
 
@@ -145,6 +171,12 @@ cat ~/.hotaru/events.log        # every hook fired, with the resolved agent pid
 ```
 
 An empty events log means the hooks aren't wired or the session predates them. Start a fresh session and check again.
+
+**The dot vanished entirely, leaving only SwiftBar's own icon.** The plugin is exiting non-zero, so there's nothing to draw. Run it under the same interpreter SwiftBar uses, which is not the one on your shell's PATH:
+
+```bash
+/usr/bin/python3 ~/.swiftbar/hotaru.5s.py
+```
 
 **The dot is there but never changes colour.** Run the plugin by hand — its output tells you what SwiftBar is being asked to draw:
 
@@ -164,7 +196,7 @@ Removes the hook entries, the plugin and `~/.hotaru`, leaving SwiftBar installed
 
 ## Possible additions
 
-A distinct colour for "waiting for your approval", which is currently lumped in with red because red means "not free". Claude Code's `Notification` event gives this exactly; cursor-agent has no equivalent event, but a session blocked on a TTY read sits at 0% CPU, which is a reliable enough signal. Clicking a session to jump to its terminal is also within reach — Ghostty's AppleScript dictionary can focus a tab, and tmux can select a window.
+A distinct colour for "waiting for your approval", which is currently lumped in with red because red means "not free". Claude Code's `Notification` event gives this exactly. cursor-agent has no equivalent event, and CPU usage doesn't substitute for one — sampled over a second, a session that was genuinely mid-turn read 0.0% while one sitting idle read 16.7%, so the two aren't separable that way. The transcript is the more promising angle, since a turn blocked on approval ends on a tool call with no result after it. Clicking a session to jump to its terminal is also within reach — Ghostty's AppleScript dictionary can focus a tab, and tmux can select a window.
 
 ## License
 
