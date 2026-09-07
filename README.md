@@ -68,7 +68,9 @@ The plugin renders those files. Because hooks fire on state changes, `report.py`
 
 ### Why hooks aren't the whole story
 
-`stop` is not guaranteed to arrive, and a Task subagent never emits one at all, so a session can sit flagged red long after it went quiet. Hooks are fast but lossy, so the plugin treats their output as a cache and checks it against the session's own transcript on every run:
+`stop` is not guaranteed to arrive, and a Task subagent never emits one at all, so a session can sit flagged red long after it went quiet. Hooks are fast but lossy, so the plugin treats their output as a cache and checks it against the session's own transcript on every run.
+
+**cursor-agent** transcripts live at:
 
 ```
 ~/.cursor/projects/<project>/agent-transcripts/<id>/<id>.jsonl
@@ -79,6 +81,14 @@ cursor rewrites that file each turn and closes it with one sentinel record:
 ```json
 {"type": "turn_ended", "status": "success"}
 ```
+
+**Claude Code** transcripts live at:
+
+```
+~/.claude/projects/<encoded-cwd>/<id>.jsonl
+```
+
+Claude appends each turn and bookmarks the end with `{"type": "last-prompt", ...}`. The turn is over when the last assistant message has `"stop_reason": "end_turn"`; `"tool_use"` or a trailing user message means it is still working.
 
 The last line therefore answers "is this session still working?" on its own, with no hook involved. The plugin reads the tail of the file — a fixed few KB no matter how long the transcript gets — and lets it overrule whatever the hook recorded. Hooks keep the job of making the dot flip *instantly*; the transcript decides whether the dot is *right*. This is also what makes the Refresh item in the dropdown meaningful, since every run re-derives state from scratch rather than redrawing a stale file.
 

@@ -31,7 +31,8 @@ SPRING_GREEN = "#98BB6C"
 SAMURAI_RED = "#E82424"
 
 SESSIONS = os.path.join(os.path.expanduser("~"), ".hotaru", "sessions")
-PROJECTS = os.path.join(os.path.expanduser("~"), ".cursor", "projects")
+CURSOR_PROJECTS = os.path.join(os.path.expanduser("~"), ".cursor", "projects")
+CLAUDE_PROJECTS = os.path.join(os.path.expanduser("~"), ".claude", "projects")
 
 DOT = "\u25cf"  # ● filled, takes the state colour
 EMPTY_DOT = "\u25cb"  # ○ hollow, shown when nothing is running
@@ -112,19 +113,21 @@ def transcript(record: dict) -> str:
     key = str(record.get("session_id") or "")
     if not key or os.sep in key:
         return ""
-    hits = glob.glob(os.path.join(PROJECTS, "*", "agent-transcripts", key, key + ".jsonl"))
+    tool = record.get("tool", "")
+    if tool == "claude":
+        hits = glob.glob(os.path.join(CLAUDE_PROJECTS, "*", key + ".jsonl"))
+        return hits[0] if hits else ""
+    hits = glob.glob(
+        os.path.join(CURSOR_PROJECTS, "*", "agent-transcripts", key, key + ".jsonl")
+    )
+    if hits:
+        return hits[0]
+    hits = glob.glob(os.path.join(CLAUDE_PROJECTS, "*", key + ".jsonl"))
     return hits[0] if hits else ""
 
 
-def finished(path: str) -> Optional[bool]:
-    """Whether the transcript's last record is the end-of-turn sentinel.
-
-    This is the one authority on turn state that doesn't depend on a hook having
-    fired. cursor rewrites the whole transcript each turn and closes it with
-    `turn_ended`, so the final line answers "is this session still working?"
-    directly — which the hook trail cannot, since `stop` is not guaranteed and
-    subagents never emit it at all. None means the file could not be read.
-    """
+def tail_lines(path: str) -> Optional[list[dict]]:
+    """Parse the last few JSONL records from a transcript."""
     try:
         with open(path, "rb") as handle:
             handle.seek(0, os.SEEK_END)
@@ -132,15 +135,78 @@ def finished(path: str) -> Optional[bool]:
             tail = handle.read()
     except OSError:
         return None
-    lines = [line for line in tail.splitlines() if line.strip()]
-    if not lines:
-        return None
+    records = []
+    for line in tail.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            records.append(json.loads(line))
+        except Exception:
+            continue
+    return records or None
+
+
+def cursor_finished(records: list[dict]) -> Optional[bool]:
+    """cursor closes each turn with a `turn_ended` sentinel on the last line."""
     try:
-        return json.loads(lines[-1]).get("type") == "turn_ended"
+        return records[-1].get("type") == "turn_ended"
     except Exception:
         # A final line too long for the window, or a transcript caught partway
         # through being rewritten. Either way the agent is mid-turn.
         return False
+
+
+# Metadata Claude appends after every turn; not part of the conversation itself.
+CLAUDE_SKIP = {
+    "last-prompt",
+    "file-history-snapshot",
+    "ai-title",
+    "system",
+    "attachment",
+    "permission-mode",
+}
+
+
+def claude_finished(records: list[dict]) -> Optional[bool]:
+    """Claude is free once the last assistant message has stop_reason end_turn."""
+    for record in reversed(records):
+        kind = record.get("type")
+        if kind in CLAUDE_SKIP:
+            continue
+        message = record.get("message") or {}
+        if kind == "assistant" or message.get("role") == "assistant":
+            body = message if message.get("role") == "assistant" else record
+            stop = body.get("stop_reason")
+            if stop is None:
+                return False
+            return stop == "end_turn"
+        if kind == "user":
+            return False
+    return None
+
+
+def finished(path: str, tool: str = "") -> Optional[bool]:
+    """Whether the transcript shows the session is between turns.
+
+    This is the one authority on turn state that doesn't depend on a hook having
+    fired. cursor rewrites the whole transcript each turn and closes it with
+    `turn_ended`; Claude appends and ends with a `last-prompt` bookmark after
+    the final assistant message, whose stop_reason is end_turn when free. None
+    means the file could not be read.
+    """
+    records = tail_lines(path)
+    if not records:
+        return None
+    last_type = records[-1].get("type")
+    if tool == "claude" or last_type == "last-prompt":
+        return claude_finished(records)
+    if tool == "cursor" or last_type == "turn_ended":
+        return cursor_finished(records)
+    claude = claude_finished(records)
+    if claude is not None:
+        return claude
+    return cursor_finished(records)
 
 
 def reconcile(record: dict) -> None:
@@ -148,7 +214,7 @@ def reconcile(record: dict) -> None:
     path = transcript(record)
     if not path:
         return
-    done = finished(path)
+    done = finished(path, str(record.get("tool") or ""))
     if done is None:
         return
     state = "idle" if done else "busy"
