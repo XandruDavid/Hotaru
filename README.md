@@ -5,6 +5,10 @@
 <h1 align="center">Hotaru</h1>
 
 <p align="center">
+  <sub>Fork of <a href="https://github.com/ajwadjaved/Hotaru">Hotaru</a> by my dear friend <a href="https://github.com/ajwadjaved">@ajwadjaved</a>. This version adds a yellow "needs you" state and a glowing firefly dot.</sub>
+</p>
+
+<p align="center">
   A single dot in your macOS menu bar that tells you whether your CLI coding agents are<br>
   still working or waiting on you. Red means thinking. Yellow means it needs you. Green means free.
 </p>
