@@ -171,7 +171,7 @@ Eight non-obvious behaviours, all of which cost real debugging time and are bake
 
 **A hook's parent process is not the agent.** Hooks are spawned through a short-lived shell that exits immediately, so `getppid()` is useless for liveness. `report.py` walks up the process tree to find the long-lived agent process, stopping when it hits the terminal emulator. Without this, sessions get reaped seconds after they appear.
 
-**SwiftBar renders `sfimage` as a template image.** That forces it monochrome, so `sfcolor` is silently ignored and you get a white blob. Hotaru draws a `●` text character coloured with `color=` instead, which can't be overridden. `sfcolor` only applies to SF Symbols embedded in the title text via `:symbol:` syntax.
+**SwiftBar renders `sfimage` as a template image.** That forces it monochrome, so `sfcolor` is silently ignored and you get a white blob. Hotaru draws the firefly itself instead: a small PNG with a solid core and flat halo bands, generated in pure Python and passed as `image=`, tagged 144 dpi so it stays crisp on retina at menu bar height. `sfcolor` only applies to SF Symbols embedded in the title text via `:symbol:` syntax.
 
 **SwiftBar trims item titles by default.** The `--` prefix is the only nesting the plugin format offers, which pushes detail lines into a submenu you have to hover an arrow to reach. Leading spaces would flatten that out, except they're stripped before the item is drawn. Passing `trim=false` keeps them, so Hotaru indents each session's path and model directly under its title and the whole state of your machine is readable in one click.
 
