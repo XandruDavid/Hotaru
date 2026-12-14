@@ -9,6 +9,9 @@ leave you with a config your agent refuses to load.
     python3 wire_hooks.py            # install
     python3 wire_hooks.py --remove   # uninstall
 
+Claude Code is wired wherever CLAUDE_CONFIG_DIR points, or ~/.claude. Run it
+again with CLAUDE_CONFIG_DIR set to wire another Claude Code config too.
+
 The two CLIs disagree on shape. cursor-agent takes a flat list of hook
 definitions per event; Claude Code wraps them in an extra matcher object.
 """
@@ -22,7 +25,8 @@ import time
 REPORTER = os.path.expanduser("~/.hotaru/report.py")
 
 CURSOR_CONFIG = os.path.expanduser("~/.cursor/hooks.json")
-CLAUDE_CONFIG = os.path.expanduser("~/.claude/settings.json")
+CLAUDE_DIR = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or "~/.claude")
+CLAUDE_CONFIG = os.path.join(CLAUDE_DIR, "settings.json")
 
 # sessionStart and stop both mean "not working"; the busy events bracket a turn.
 CURSOR_EVENTS = ["sessionStart", "beforeSubmitPrompt", "preToolUse", "stop", "sessionEnd"]
@@ -139,10 +143,10 @@ def main() -> None:
     else:
         print("  skipped cursor-agent (no ~/.cursor)")
 
-    if os.path.isdir(os.path.expanduser("~/.claude")) or os.path.exists(CLAUDE_CONFIG):
+    if os.path.isdir(CLAUDE_DIR) or os.path.exists(CLAUDE_CONFIG):
         wire_claude(remove)
     else:
-        print("  skipped Claude Code (no ~/.claude)")
+        print(f"  skipped Claude Code (no {CLAUDE_DIR})")
 
 
 if __name__ == "__main__":
