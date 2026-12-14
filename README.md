@@ -1,12 +1,16 @@
+<h3 align="center">
+  Fork of <a href="https://github.com/ajwadjaved/Hotaru">Hotaru</a> by my dear friend <a href="https://github.com/ajwadjaved">@ajwadjaved</a>
+</h3>
+
+<p align="center">
+  This version adds a yellow "needs you" state and a glowing firefly dot. Everything else is their work.
+</p>
+
 <p align="center">
   <img src="assets/hero.png" alt="" width="100%">
 </p>
 
 <h1 align="center">Hotaru</h1>
-
-<p align="center">
-  <sub>Fork of <a href="https://github.com/ajwadjaved/Hotaru">Hotaru</a> by my dear friend <a href="https://github.com/ajwadjaved">@ajwadjaved</a>. This version adds a yellow "needs you" state and a glowing firefly dot.</sub>
-</p>
 
 <p align="center">
   A single dot in your macOS menu bar that tells you whether your CLI coding agents are<br>
