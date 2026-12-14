@@ -2,7 +2,8 @@
 """Hotaru — menu bar indicator for CLI agent sessions.
 
 Reads the per-session state files written by ~/.hotaru/report.py and renders
-one firefly: red while any session is thinking, green when they are all free.
+one firefly: yellow while any session needs you, red while any is thinking,
+green when they are all free.
 
 Hooks nudge SwiftBar on every state change, so the poll interval in the filename
 exists only to age out sessions whose process died without firing sessionEnd.
@@ -29,6 +30,13 @@ FUJI_GRAY = "#727169"
 SUMI_INK4 = "#54546D"
 SPRING_GREEN = "#98BB6C"
 SAMURAI_RED = "#E82424"
+RONIN_YELLOW = "#FF9E3B"
+
+STATE = {  # state -> (dot colour, dropdown label)
+    "waiting": (RONIN_YELLOW, "needs you"),
+    "busy": (SAMURAI_RED, "thinking"),
+    "idle": (SPRING_GREEN, "free"),
+}
 
 SESSIONS = os.path.join(os.path.expanduser("~"), ".hotaru", "sessions")
 CURSOR_PROJECTS = os.path.join(os.path.expanduser("~"), ".cursor", "projects")
@@ -218,6 +226,10 @@ def reconcile(record: dict) -> None:
     if done is None:
         return
     state = "idle" if done else "busy"
+    if state == "busy" and record.get("state") == "waiting":
+        # A dialog up mid-turn reads as unfinished in the transcript; only the
+        # hooks can tell it apart from thinking, so let them keep it.
+        return
     if state != record.get("state"):
         # A missed hook. The transcript was last written when the turn actually
         # changed hands, so its mtime dates the state better than the stale
@@ -289,15 +301,22 @@ def load() -> list[dict]:
         held = owner.get(pid)
         if held is None or outranks(record, held):
             owner[pid] = record
+    # A subagent's dialog blocks its parent too, so surface it on the one row.
+    for record in found:
+        pid = record.get("pid")
+        if record.get("state") == "waiting" and owner.get(pid) not in (None, record):
+            owner[pid] = {**owner[pid], "state": "waiting", "changed": record.get("changed")}
     found = ungrouped + list(owner.values())
 
-    # Busy first, then longest-waiting, so the session wanting attention is top.
-    found.sort(key=lambda r: (r.get("state") != "busy", r.get("changed", 0)))
+    # Waiting on the human first, then busy, then longest-held within each.
+    rank = {"waiting": 0, "busy": 1}
+    found.sort(key=lambda r: (rank.get(r.get("state"), 2), r.get("changed", 0)))
     return found
 
 
 def main() -> None:
     sessions = load()
+    waiting = [s for s in sessions if s.get("state") == "waiting"]
     busy = [s for s in sessions if s.get("state") == "busy"]
     now = time.time()
 
@@ -308,9 +327,11 @@ def main() -> None:
         print("---")
         print(f"No agent sessions | color={FUJI_GRAY}")
     else:
-        color = SAMURAI_RED if busy else SPRING_GREEN
+        color = RONIN_YELLOW if waiting else SAMURAI_RED if busy else SPRING_GREEN
         if len(sessions) == 1:
             badge = ""
+        elif waiting:
+            badge = f" {len(waiting)}/{len(sessions)}"  # needing you out of total
         elif busy and len(busy) != len(sessions):
             badge = f" {len(busy)}/{len(sessions)}"  # thinking out of total
         else:
@@ -322,12 +343,10 @@ def main() -> None:
             if index:
                 print(f" | size={GAP_SIZE} trim=false")
 
-            thinking = record.get("state") == "busy"
-            dot = SAMURAI_RED if thinking else SPRING_GREEN
+            dot, state = STATE.get(record.get("state"), STATE["idle"])
             tool = LABEL.get(record.get("tool", ""), record.get("tool") or "agent")
             cwd = record.get("cwd") or ""
             project = os.path.basename(cwd.rstrip("/")) or cwd or "unknown"
-            state = "thinking" if thinking else "free"
             held = duration(now - float(record.get("changed") or now))
 
             print(f"{DOT} {tool} · {project} · {state} {held} | color={dot}")

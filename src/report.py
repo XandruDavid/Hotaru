@@ -32,15 +32,22 @@ PLUGIN_NAME = "hotaru"
 
 # cursor-agent emits camelCase event names, Claude Code PascalCase. Both are
 # matched here so one reporter serves both CLIs.
-BUSY = {"beforeSubmitPrompt", "preToolUse", "UserPromptSubmit", "PreToolUse"}
+BUSY = {"beforeSubmitPrompt", "preToolUse", "UserPromptSubmit", "PreToolUse", "PostToolUse"}
 IDLE = {"stop", "sessionStart", "Stop", "SessionStart"}
 GONE = {"sessionEnd", "SessionEnd"}
+# Blocked on the human: a permission dialog is up. PostToolUse (approved) or
+# UserPromptSubmit (rejected, then redirected) moves the session back to busy.
+WAITING = {"PermissionRequest"}
+# Notification types that also mean a dialog is waiting on the human.
+WAITING_NOTICES = {"permission_prompt", "elicitation_dialog"}
+# Tools whose PreToolUse means a question is about to be put to the human.
+ASKING_TOOLS = {"AskUserQuestion", "ExitPlanMode"}
 
 # Only a top-level session is started, prompted and stopped. A Task subagent
 # runs inside its parent's process and announces itself with nothing but tool
 # calls, which is the one thing that tells the two apart: the payloads are
 # otherwise identical, down to each having its own transcript.
-TOPLEVEL = BUSY - {"preToolUse", "PreToolUse"} | IDLE
+TOPLEVEL = BUSY - {"preToolUse", "PreToolUse", "PostToolUse"} | IDLE
 
 UNSAFE = re.compile(r"[^A-Za-z0-9._-]")
 
@@ -179,7 +186,11 @@ def main() -> None:
         nudge_swiftbar()
         return
 
-    if event in BUSY:
+    if event in WAITING or (
+        event == "Notification" and payload.get("notification_type") in WAITING_NOTICES
+    ) or (event == "PreToolUse" and payload.get("tool_name") in ASKING_TOOLS):
+        state = "waiting"
+    elif event in BUSY:
         state = "busy"
     elif event in IDLE:
         state = "idle"

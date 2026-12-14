@@ -26,7 +26,12 @@ CLAUDE_CONFIG = os.path.expanduser("~/.claude/settings.json")
 
 # sessionStart and stop both mean "not working"; the busy events bracket a turn.
 CURSOR_EVENTS = ["sessionStart", "beforeSubmitPrompt", "preToolUse", "stop", "sessionEnd"]
-CLAUDE_EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "Stop", "SessionEnd"]
+# PermissionRequest and Notification flag a dialog waiting on you; PostToolUse
+# clears it once the tool is approved.
+CLAUDE_EVENTS = [
+    "SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse",
+    "PermissionRequest", "Notification", "Stop", "SessionEnd",
+]
 
 TIMEOUT = 5
 

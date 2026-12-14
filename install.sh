@@ -65,6 +65,7 @@ Hotaru is installed. Look for a hollow grey dot in your menu bar.
   or claude session and the dot will come alive.
 
     grey   no sessions running
+    yellow an agent needs you (Claude Code only)
     red    an agent is thinking
     green  every session is free and waiting on you
 

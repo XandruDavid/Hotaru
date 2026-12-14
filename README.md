@@ -6,7 +6,7 @@
 
 <p align="center">
   A single dot in your macOS menu bar that tells you whether your CLI coding agents are<br>
-  still working or waiting on you. Red means thinking. Green means free.
+  still working or waiting on you. Red means thinking. Yellow means it needs you. Green means free.
 </p>
 
 <p align="center">
@@ -33,10 +33,11 @@ The dot is the whole interface. Open it and you get a line per session with its 
 | Dot | Meaning |
 | --- | --- |
 | Grey, hollow | No sessions running |
+| Yellow | At least one agent is blocked on a permission prompt or a question (Claude Code only) |
 | Red | At least one agent is thinking |
 | Green | Every session is free and waiting on you |
 
-The badge disambiguates when you have several sessions. `1/3` means one of three is thinking; a bare `3` means all three are in the same state; a single session shows no number at all.
+The badge disambiguates when you have several sessions. `1/3` means one of three is thinking, or needs you when the dot is yellow; a bare `3` means all three are in the same state; a single session shows no number at all.
 
 ## The name
 
@@ -61,6 +62,9 @@ Claude Code ──┘
 | Session opens | `sessionStart` | `SessionStart` | green |
 | You submit a prompt | `beforeSubmitPrompt` | `UserPromptSubmit` | red |
 | A tool call begins | `preToolUse` | `PreToolUse` | red |
+| It asks you something | — | `PreToolUse` for `AskUserQuestion` or `ExitPlanMode` | yellow |
+| A permission dialog opens | — | `PermissionRequest`, or a `Notification` of type `permission_prompt` or `elicitation_dialog` | yellow |
+| A tool call ends | — | `PostToolUse` | red |
 | The turn finishes | `stop` | `Stop` | green |
 | Session closes | `sessionEnd` | `SessionEnd` | removed |
 
@@ -206,7 +210,7 @@ Removes the hook entries, the plugin and `~/.hotaru`, leaving SwiftBar installed
 
 ## Possible additions
 
-A distinct colour for "waiting for your approval", which is currently lumped in with red because red means "not free". Claude Code's `Notification` event gives this exactly. cursor-agent has no equivalent event, and CPU usage doesn't substitute for one — sampled over a second, a session that was genuinely mid-turn read 0.0% while one sitting idle read 16.7%, so the two aren't separable that way. The transcript is the more promising angle, since a turn blocked on approval ends on a tool call with no result after it. Clicking a session to jump to its terminal is also within reach — Ghostty's AppleScript dictionary can focus a tab, and tmux can select a window.
+The yellow "needs you" state for cursor-agent. cursor-agent has no event for an approval dialog, and CPU usage doesn't substitute for one — sampled over a second, a session that was genuinely mid-turn read 0.0% while one sitting idle read 16.7%, so the two aren't separable that way. The transcript is the more promising angle, since a turn blocked on approval ends on a tool call with no result after it. Clicking a session to jump to its terminal is also within reach — Ghostty's AppleScript dictionary can focus a tab, and tmux can select a window.
 
 ## License
 
